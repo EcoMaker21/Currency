@@ -1,0 +1,522 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0e2238">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Currency">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<title>Crew Currency Log</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@500&display=swap">
+<style>
+html{-webkit-text-size-adjust:100%}
+:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+body{margin:0}
+[hidden]{display:none!important}
+
+/* Layout: a station noticeboard. Summary tiles first, then a register of activities, each with an 18 month rolling bar. */
+:root {
+  --bg: #f3f5f7;
+  --surface: #ffffff;
+  --ink: #0e2238;
+  --muted: #5a6b7d;
+  --line: #dde3ea;
+  --accent: #e0601c;
+  --navy: #0e2238;
+  --navy-fg: #ffffff;
+  --ok: #1d8049; --ok-soft: #e3f3ea;
+  --warn: #b77a00; --warn-soft: #fbf0d6;
+  --bad: #c0352b; --bad-soft: #fbe4e2;
+  --track: #e6ebf0;
+  --shadow: 0 1px 2px rgba(14,34,56,.06), 0 4px 14px rgba(14,34,56,.05);
+  --f-display: "Archivo", "Helvetica Neue", Arial, sans-serif;
+  --f-body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --f-mono: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #0b1622; --surface: #12212f; --ink: #e8eef4; --muted: #93a4b5; --line: #22364a;
+  --accent: #f07a3a; --navy: #071019; --navy-fg: #e8eef4;
+  --ok: #4cc283; --ok-soft: #133426; --warn: #e9b53e; --warn-soft: #3a2e10; --bad: #f0786e; --bad-soft: #3d1b19;
+  --track: #1d3042; --shadow: none; color-scheme: dark; } }
+:root[data-theme="dark"] {
+  --bg: #0b1622; --surface: #12212f; --ink: #e8eef4; --muted: #93a4b5; --line: #22364a;
+  --accent: #f07a3a; --navy: #071019; --navy-fg: #e8eef4;
+  --ok: #4cc283; --ok-soft: #133426; --warn: #e9b53e; --warn-soft: #3a2e10; --bad: #f0786e; --bad-soft: #3d1b19;
+  --track: #1d3042; --shadow: none; color-scheme: dark; }
+
+* { box-sizing: border-box; }
+body { background: var(--bg); color: var(--ink); font-family: var(--f-body); font-size: 15px; line-height: 1.45; }
+.wrap { max-width: 1060px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+header.band { background: var(--navy); color: var(--navy-fg); margin-top: calc(-1 * env(safe-area-inset-top, 0px)); padding-top: env(safe-area-inset-top, 0px); border-bottom: 3px solid var(--accent); }
+header.band .wrap { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-block: 18px; flex-wrap: wrap; }
+.brand { display: flex; flex-direction: column; gap: 2px; }
+.eyebrow { font-size: 11px; letter-spacing: .14em; text-transform: uppercase; font-weight: 600; opacity: .75; }
+h1 { font-family: var(--f-display); font-weight: 800; font-size: 26px; margin: 0; letter-spacing: -.01em; text-wrap: balance; }
+.today { font-family: var(--f-mono); font-size: 13px; background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.18); padding: 6px 10px; border-radius: 6px; }
+
+main { padding-block: 22px 40px; display: flex; flex-direction: column; gap: 22px; }
+.note { font-size: 13px; color: var(--muted); display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+
+.tiles { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 12px; }
+.tile { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; box-shadow: var(--shadow); border-top: 3px solid var(--ink); }
+.tile.ok { border-top-color: var(--ok); } .tile.warn { border-top-color: var(--warn); } .tile.bad { border-top-color: var(--bad); }
+.tile .lab { font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+.tile .num { font-family: var(--f-display); font-weight: 800; font-size: 38px; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.tile.ok .num { color: var(--ok); } .tile.warn .num { color: var(--warn); } .tile.bad .num { color: var(--bad); }
+.tile .sub { font-size: 12px; color: var(--muted); }
+
+.next { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 12px; }
+.nextcard { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; display: flex; gap: 14px; align-items: center; }
+.nextcard .when { font-family: var(--f-display); font-weight: 700; font-size: 20px; }
+.nextcard .what { font-size: 13px; color: var(--muted); }
+.badge-ico { width: 38px; height: 38px; border-radius: 8px; display: grid; place-items: center; flex: none; }
+.badge-ico.warn { background: var(--warn-soft); color: var(--warn); } .badge-ico.bad { background: var(--bad-soft); color: var(--bad); }
+
+section.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); overflow: hidden; }
+.panel-head { padding: 16px 18px 12px; display: flex; flex-direction: column; gap: 12px; border-bottom: 1px solid var(--line); }
+.panel-head .row1 { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+h2 { font-family: var(--f-display); font-weight: 700; font-size: 20px; margin: 0; }
+.controls { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+input[type="search"], select, input[type="date"], input[type="text"], textarea {
+  font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; min-width: 0; }
+input[type="search"] { flex: 1 1 200px; }
+.chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.chip { font: inherit; font-size: 13px; font-weight: 600; border: 1px solid var(--line); background: transparent; color: var(--ink); padding: 6px 12px; border-radius: 999px; cursor: pointer; }
+.chip[aria-pressed="true"] { background: var(--ink); color: var(--surface); border-color: var(--ink); }
+button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.btn { font: inherit; font-weight: 600; font-size: 14px; border-radius: 8px; padding: 8px 14px; cursor: pointer; border: 1px solid var(--line); background: var(--surface); color: var(--ink); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn.danger { color: var(--bad); border-color: var(--bad); background: transparent; }
+.btn.small { padding: 5px 10px; font-size: 13px; }
+
+.thead, .item { display: grid; grid-template-columns: minmax(0,2.3fr) minmax(0,.9fr) minmax(0,.9fr) minmax(0,.9fr) minmax(0,1.6fr) auto; gap: 12px; align-items: center; padding: 10px 18px; }
+.thead { font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); font-weight: 600; border-bottom: 1px solid var(--line); }
+.item { border-bottom: 1px solid var(--line); }
+.item:last-child { border-bottom: 0; }
+.prog { font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--accent); }
+.act { font-weight: 600; }
+.date { font-family: var(--f-mono); font-size: 13px; font-variant-numeric: tabular-nums; }
+.date.strong { font-weight: 500; color: var(--ink); }
+.cell-lab { display: none; font-size: 10px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+.status { display: flex; flex-direction: column; gap: 6px; }
+.pill { align-self: flex-start; font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; padding: 3px 8px; border-radius: 999px; display: inline-flex; gap: 6px; align-items: center; }
+.pill.ok { background: var(--ok-soft); color: var(--ok); } .pill.warn { background: var(--warn-soft); color: var(--warn); } .pill.bad { background: var(--bad-soft); color: var(--bad); }
+.pill .dot { background: currentColor; width: 6px; height: 6px; }
+.count { font-size: 12px; color: var(--muted); }
+.bar { position: relative; height: 6px; border-radius: 3px; background: var(--track); overflow: visible; }
+.bar .fill { position: absolute; inset: 0 auto 0 0; border-radius: 3px; }
+.bar .zone { position: absolute; top: 0; bottom: 0; right: 0; border-left: 1px dashed var(--warn); }
+.empty { padding: 30px 18px; text-align: center; color: var(--muted); }
+.empty .btn { margin-top: 10px; }
+
+.explain { font-size: 13px; color: var(--muted); background: var(--surface); border: 1px dashed var(--line); border-radius: 10px; padding: 14px 16px; max-width: 70ch; }
+.explain strong { color: var(--ink); }
+.status-line { font-size: 13px; color: var(--muted); min-height: 1.2em; }
+
+dialog { border: 0; border-radius: 14px; padding: 0; width: min(440px, calc(100vw - 32px)); background: var(--surface); color: var(--ink); box-shadow: 0 20px 60px rgba(0,0,0,.35); }
+dialog::backdrop { background: rgba(8,18,30,.55); }
+.dlg { padding: 20px; display: flex; flex-direction: column; gap: 14px; }
+.dlg h3 { font-family: var(--f-display); margin: 0; font-size: 20px; }
+.dlg label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 600; }
+.dlg .hint { font-weight: 400; color: var(--muted); font-size: 12px; }
+.ref { background: var(--bg); border-left: 3px solid var(--accent); padding: 8px 12px; border-radius: 4px; }
+.preview { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.preview div { background: var(--bg); border-radius: 8px; padding: 8px 12px; }
+.preview .lab { font-size: 10px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+.dlg .actions { display: flex; gap: 8px; justify-content: space-between; flex-wrap: wrap; }
+.dlg .actions .right { display: flex; gap: 8px; margin-left: auto; }
+.seg { display: flex; gap: 6px; }
+
+@media (max-width: 760px) {
+  .tiles { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .next { grid-template-columns: 1fr; }
+  .thead { display: none; }
+  .item { grid-template-columns: repeat(3, minmax(0,1fr)); gap: 8px 10px; padding: 14px 16px; }
+  .item .c-name { grid-column: 1 / -1; display: flex; justify-content: space-between; gap: 10px; align-items: flex-start; }
+  .item .c-status { grid-column: 1 / -1; }
+  .item .c-edit { display: none; }
+  .item .edit-inline { display: inline-flex; }
+  .cell-lab { display: block; }
+  h1 { font-size: 22px; }
+}
+.edit-inline { display: none; }
+@media (prefers-reduced-motion: no-preference) { .bar .fill { transition: width .4s ease; } }
+</style>
+</head>
+<body>
+
+<header class="band">
+  <div class="wrap">
+    <div class="brand">
+      <span class="eyebrow">Personal tracker</span>
+      <h1>Crew Currency Log</h1>
+    </div>
+    <div class="today" id="today">Today</div>
+  </div>
+</header>
+
+<div class="wrap">
+<main>
+  <div class="note">
+    <span class="dot" style="background:var(--ok)"></span> 0 to 15 months
+    <span class="dot" style="background:var(--warn)"></span> 15 to 18 months
+    <span class="dot" style="background:var(--bad)"></span> 18 months and over
+    <span id="sync" class="status-line"></span>
+  </div>
+
+  <div class="tiles" aria-label="Summary">
+    <div class="tile"><div class="lab">Tracked</div><div class="num" id="t-total">0</div><div class="sub">currencies and revalidations</div></div>
+    <div class="tile ok"><div class="lab">Green</div><div class="num" id="t-ok">0</div><div class="sub">current</div></div>
+    <div class="tile warn"><div class="lab">Amber</div><div class="num" id="t-warn">0</div><div class="sub">due soon</div></div>
+    <div class="tile bad"><div class="lab">Expired</div><div class="num" id="t-bad">0</div><div class="sub">needs sign off</div></div>
+  </div>
+
+  <div class="next">
+    <div class="nextcard"><div class="badge-ico warn" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></div>
+      <div><div class="eyebrow" style="color:var(--muted);opacity:1">Next to go amber</div><div class="when" id="n-amber">None</div><div class="what" id="n-amber-what"></div></div></div>
+    <div class="nextcard"><div class="badge-ico bad" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l9 16H3z"/><path d="M12 10v4M12 17v.5"/></svg></div>
+      <div><div class="eyebrow" style="color:var(--muted);opacity:1">Next to expire</div><div class="when" id="n-exp">None</div><div class="what" id="n-exp-what"></div></div></div>
+  </div>
+
+  <section class="panel" aria-labelledby="reg-h">
+    <div class="panel-head">
+      <div class="row1"><h2 id="reg-h">Currency register</h2>
+        <div class="controls"><span class="count" id="showing"></span><button class="btn small" id="add-btn" type="button">Add activity</button></div></div>
+      <div class="controls">
+        <input type="search" id="q" placeholder="Search activities" aria-label="Search activities">
+        <select id="prog" aria-label="Programme"><option value="">All programmes</option></select>
+        <select id="sort" aria-label="Sort">
+          <option value="expiry">Expiry: earliest first</option>
+          <option value="programme">Programme</option>
+          <option value="recent">Last completed: newest first</option>
+        </select>
+      </div>
+      <div class="chips" role="group" aria-label="Status filter">
+        <button class="chip" type="button" data-f="all" aria-pressed="true">All</button>
+        <button class="chip" type="button" data-f="ok" aria-pressed="false">Green</button>
+        <button class="chip" type="button" data-f="warn" aria-pressed="false">Amber</button>
+        <button class="chip" type="button" data-f="bad" aria-pressed="false">Expired</button>
+      </div>
+    </div>
+    <div class="thead"><div>Programme / activity</div><div>Last done</div><div>Goes amber</div><div>Expires</div><div>Status</div><div></div></div>
+    <div id="list"><div class="empty" id="loading">Loading your currencies…</div></div>
+  </section>
+
+
+  <section class="panel backup" aria-labelledby="bk-h">
+    <div class="panel-head">
+      <div class="row1"><h2 id="bk-h">Backup</h2><span class="count" id="bk-last"></span></div>
+      <p class="count" style="margin:0">Your currencies are stored on this phone only. Save a backup file now and then (to Files, iCloud, Google Drive or email it to yourself), so you can restore it on a new phone.</p>
+      <div class="controls">
+        <button class="btn primary" type="button" id="bk-save">Save backup file</button>
+        <label class="btn" for="bk-file" style="display:inline-flex;align-items:center">Restore from file</label>
+        <input type="file" id="bk-file" accept="application/json,.json" hidden>
+      </div>
+      <div class="status-line" id="bk-msg" role="status"></div>
+    </div>
+  </section>
+
+  <div class="explain">
+    <strong>How it works.</strong> Each currency goes amber 15 calendar months after the date you were last signed off, and expires at 18 months. Revalidations (courses and modules) are tracked by their due date and go amber 3 months before it. Everything recalculates from today's date each time you open the page. Dates are entered by hand, so this does not update itself from the official system.
+  </div>
+</main>
+</div>
+
+<dialog id="dlg">
+  <form class="dlg" id="form" method="dialog">
+    <div class="eyebrow" style="color:var(--accent);opacity:1" id="d-eyebrow">Update sign off</div>
+    <h3 id="d-title">Update completion</h3>
+    <div class="ref" id="d-ref"></div>
+    <div id="d-newfields" hidden style="display:flex;flex-direction:column;gap:14px">
+      <label>Programme <input type="text" id="d-prog" list="prog-list" placeholder="e.g. ILB (D Class)"></label>
+      <datalist id="prog-list"></datalist>
+      <label>Activity <input type="text" id="d-act" placeholder="e.g. Towing"></label>
+      <label>Type
+        <select id="d-kind"><option value="currency">Currency (18 month rolling)</option><option value="revalidation">Revalidation (fixed due date)</option></select></label>
+    </div>
+    <label><span id="d-datelab">Last completed</span> <input type="date" id="d-date" required>
+      <span class="hint" id="d-datehint">Amber and expiry dates are worked out from this date.</span></label>
+    <div class="preview"><div><div class="lab">Goes amber</div><div class="date strong" id="p-amber">–</div></div><div><div class="lab">Expires</div><div class="date strong" id="p-exp">–</div></div></div>
+    <label>Notes <span class="hint">Optional, e.g. awaiting correction on the official record</span><textarea id="d-notes" rows="2"></textarea></label>
+    <div class="status-line" id="d-err" role="alert"></div>
+    <div class="actions">
+      <button class="btn danger small" type="button" id="d-del">Remove</button>
+      <div class="right"><button class="btn" type="button" id="d-cancel">Cancel</button><button class="btn primary" type="submit" id="d-save">Save</button></div>
+    </div>
+  </form>
+</dialog>
+
+<script>
+(function(){
+  const $ = (id) => document.getElementById(id);
+  const MONTHS = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+  const DAY = 86400000;
+
+  function parseISO(s){ if(!s || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return null; const [y,m,d]=s.split("-").map(Number); return new Date(Date.UTC(y,m-1,d)); }
+  function toISO(d){ return d.toISOString().slice(0,10); }
+  function addMonths(d,n){ const y=d.getUTCFullYear(), m=d.getUTCMonth()+n, day=d.getUTCDate(); const last=new Date(Date.UTC(y,m+1,0)).getUTCDate(); return new Date(Date.UTC(y,m,Math.min(day,last))); }
+  function fmt(d){ return d ? d.getUTCDate()+" "+MONTHS[d.getUTCMonth()]+" "+d.getUTCFullYear() : "–"; }
+  function todayUTC(){ const n=new Date(); return new Date(Date.UTC(n.getFullYear(),n.getMonth(),n.getDate())); }
+  const TODAY = todayUTC();
+  $("today").textContent = "As of " + fmt(TODAY);
+
+  function compute(it){
+    const d = parseISO(it.date);
+    if(!d) return { start:null, amber:null, expiry:null, status:"bad", days:0 };
+    let start, amber, expiry;
+    if(it.kind === "revalidation"){ expiry = d; amber = addMonths(d,-3); start = null; }
+    else { start = d; amber = addMonths(d,15); expiry = addMonths(d,18); }
+    const status = TODAY >= expiry ? "bad" : TODAY >= amber ? "warn" : "ok";
+    return { start, amber, expiry, status };
+  }
+  const days = (a,b) => Math.round((b-a)/DAY);
+  function plural(n,w){ if(n===1) return n+" "+w; return n+" "+(w==="activity"?"activities":w+"s"); }
+
+  let items = [];          // [{id, programme, activity, kind, date, notes, order}]
+  let db = null, col = null;
+  let filter = "all";
+
+  function render(){
+    const rows = items.map(it => ({ it, c: compute(it) }));
+    $("t-total").textContent = rows.length;
+    $("t-ok").textContent = rows.filter(r=>r.c.status==="ok").length;
+    $("t-warn").textContent = rows.filter(r=>r.c.status==="warn").length;
+    $("t-bad").textContent = rows.filter(r=>r.c.status==="bad").length;
+
+    // next to go amber / expire
+    const upA = rows.filter(r=>r.c.status==="ok").sort((a,b)=>a.c.amber-b.c.amber);
+    const upE = rows.filter(r=>r.c.status!=="bad").sort((a,b)=>a.c.expiry-b.c.expiry);
+    setNext("n-amber", upA, "amber");
+    setNext("n-exp", upE, "expiry");
+
+    // programme select
+    const progs = [...new Set(items.map(i=>i.programme))].sort();
+    const sel = $("prog"), cur = sel.value;
+    sel.replaceChildren(new Option("All programmes",""), ...progs.map(p=>new Option(p,p)));
+    sel.value = progs.includes(cur) ? cur : "";
+    $("prog-list").replaceChildren(...progs.map(p=>{ const o=document.createElement("option"); o.value=p; return o; }));
+
+    const q = $("q").value.trim().toLowerCase();
+    let view = rows.filter(r =>
+      (filter==="all" || r.c.status===filter) &&
+      (!sel.value || r.it.programme===sel.value) &&
+      (!q || (r.it.activity+" "+r.it.programme).toLowerCase().includes(q)));
+    const s = $("sort").value;
+    view.sort((a,b)=>{
+      if(s==="programme") return a.it.programme.localeCompare(b.it.programme) || (a.it.order??0)-(b.it.order??0);
+      if(s==="recent") return (b.c.start||0)-(a.c.start||0);
+      return (a.c.expiry||0)-(b.c.expiry||0);
+    });
+    $("showing").textContent = "Showing " + view.length + " of " + rows.length;
+
+    const list = $("list");
+    if(!items.length){ list.replaceChildren(emptyState()); return; }
+    if(!view.length){
+      const e = document.createElement("div"); e.className="empty"; e.textContent="No activities match these filters. ";
+      const b = document.createElement("button"); b.className="btn small"; b.type="button"; b.textContent="Clear filters";
+      b.onclick = ()=>{ $("q").value=""; $("prog").value=""; setFilter("all"); };
+      e.append(b); list.replaceChildren(e); return;
+    }
+    list.replaceChildren(...view.map(rowEl));
+  }
+
+  function setNext(id, arr, key){
+    if(!arr.length){ $(id).textContent="None"; $(id+"-what").textContent = key==="amber" ? "Nothing currently green" : "Nothing left to expire"; return; }
+    const first = arr[0].c[key];
+    const same = arr.filter(r=>+r.c[key]===+first);
+    $(id).textContent = fmt(first);
+    const n = days(TODAY, first);
+    $(id+"-what").textContent = (same.length===1 ? same[0].it.activity+" ("+same[0].it.programme+")" : plural(same.length,"activity")) + " · " + plural(n,"day") + " away";
+  }
+
+  function emptyState(){
+    const e = document.createElement("div"); e.className="empty";
+    e.append("No activities saved yet. Tap Restore from file below to load a backup, or add your first activity.");
+    const b = document.createElement("div"); const btn=document.createElement("button"); btn.className="btn primary"; btn.type="button"; btn.textContent="Add activity"; btn.onclick=()=>openDlg(null); b.append(btn); e.append(b); return e;
+  }
+
+  function cell(cls, lab, text, strong){
+    const d = document.createElement("div"); d.className=cls;
+    const l = document.createElement("div"); l.className="cell-lab"; l.textContent=lab;
+    const v = document.createElement("div"); v.className="date"+(strong?" strong":""); v.textContent=text;
+    d.append(l,v); return d;
+  }
+
+  function rowEl({it,c}){
+    const r = document.createElement("div"); r.className="item";
+    const name = document.createElement("div"); name.className="c-name";
+    const nm = document.createElement("div");
+    const p = document.createElement("div"); p.className="prog"; p.textContent = it.programme + (it.kind==="revalidation" ? " · revalidation" : "");
+    const a = document.createElement("div"); a.className="act"; a.textContent = it.activity;
+    nm.append(p,a);
+    if(it.notes){ const n=document.createElement("div"); n.className="count"; n.textContent=it.notes; nm.append(n); }
+    const ei = editBtn(it); ei.classList.add("edit-inline");
+    name.append(nm, ei);
+    r.append(name,
+      cell("c-done", it.kind==="revalidation" ? "Due date" : "Last done", it.kind==="revalidation" ? "–" : fmt(c.start)),
+      cell("c-amber","Goes amber", fmt(c.amber)),
+      cell("c-exp", it.kind==="revalidation" ? "Due" : "Expires", fmt(c.expiry), true));
+    const st = document.createElement("div"); st.className="status c-status";
+    const pill = document.createElement("span"); pill.className="pill "+c.status;
+    const dot = document.createElement("span"); dot.className="dot";
+    pill.append(dot, c.status==="ok"?"Green":c.status==="warn"?"Amber":"Expired");
+    const cnt = document.createElement("span"); cnt.className="count";
+    if(c.status==="ok") cnt.textContent = plural(days(TODAY,c.amber),"day") + " to amber";
+    else if(c.status==="warn") cnt.textContent = plural(days(TODAY,c.expiry),"day") + " to expiry";
+    else cnt.textContent = "Expired " + plural(days(c.expiry,TODAY),"day") + " ago";
+    const top = document.createElement("div"); top.style.cssText="display:flex;gap:8px;align-items:center;flex-wrap:wrap"; top.append(pill,cnt);
+    st.append(top, barEl(c));
+    const ed = document.createElement("div"); ed.className="c-edit"; ed.append(editBtn(it));
+    r.append(st, ed);
+    return r;
+  }
+
+  function barEl(c){
+    const bar = document.createElement("div"); bar.className="bar";
+    const startD = c.start || addMonths(c.expiry,-18);
+    const total = c.expiry - startD;
+    const frac = Math.max(0, Math.min(1, (TODAY - startD)/total));
+    const zone = document.createElement("div"); zone.className="zone"; zone.style.left = ((c.amber-startD)/total*100)+"%";
+    zone.style.background = "var(--warn-soft)";
+    const fill = document.createElement("div"); fill.className="fill"; fill.style.width=(frac*100)+"%";
+    fill.style.background = c.status==="ok" ? "var(--ok)" : c.status==="warn" ? "var(--warn)" : "var(--bad)";
+    bar.append(zone, fill);
+    bar.title = Math.round(frac*100)+"% of the period used";
+    return bar;
+  }
+
+  function editBtn(it){
+    const b = document.createElement("button"); b.className="btn small"; b.type="button"; b.textContent="Edit";
+    b.setAttribute("aria-label","Edit "+it.activity+", "+it.programme);
+    b.onclick = ()=>openDlg(it); return b;
+  }
+
+  function setFilter(f){ filter=f; document.querySelectorAll(".chip").forEach(c=>c.setAttribute("aria-pressed", String(c.dataset.f===f))); render(); }
+  document.querySelectorAll(".chip").forEach(c=>c.onclick=()=>setFilter(c.dataset.f));
+  $("q").oninput = render; $("prog").onchange = render; $("sort").onchange = render;
+  $("add-btn").onclick = ()=>openDlg(null);
+
+  // ---- dialog
+  let editing = null, delArmed = false;
+  function kindNow(){ return editing ? editing.kind : $("d-kind").value; }
+  function updatePreview(){
+    const k = kindNow();
+    $("d-datelab").textContent = k==="revalidation" ? "Due date" : "Last completed";
+    $("d-datehint").textContent = k==="revalidation" ? "When you redo it, enter the new due date shown on your record." : "Amber and expiry dates are worked out from this date.";
+    const c = compute({kind:k, date:$("d-date").value});
+    $("p-amber").textContent = parseISO($("d-date").value) ? fmt(c.amber) : "–";
+    $("p-exp").textContent = parseISO($("d-date").value) ? fmt(c.expiry) : "–";
+  }
+  function openDlg(it){
+    editing = it; delArmed = false; $("d-err").textContent="";
+    $("d-del").textContent = "Remove"; $("d-del").hidden = !it;
+    $("d-newfields").hidden = !!it;
+    $("d-newfields").style.display = it ? "none" : "flex";
+    if(it){
+      $("d-eyebrow").textContent = it.kind==="revalidation" ? "Update revalidation" : "Update sign off";
+      $("d-title").textContent = "Update " + (it.kind==="revalidation" ? "due date" : "completion");
+      $("d-ref").hidden = false; $("d-ref").replaceChildren();
+      const p=document.createElement("div"); p.className="prog"; p.textContent=it.programme;
+      const a=document.createElement("div"); a.className="act"; a.textContent=it.activity;
+      $("d-ref").append(p,a);
+      $("d-date").value = it.date || ""; $("d-notes").value = it.notes || "";
+    } else {
+      $("d-eyebrow").textContent = "New entry"; $("d-title").textContent = "Add activity"; $("d-ref").hidden = true;
+      $("d-prog").value = $("prog").value || ""; $("d-act").value = ""; $("d-kind").value = "currency";
+      $("d-date").value = toISO(TODAY); $("d-notes").value = "";
+    }
+    updatePreview();
+    $("dlg").showModal();
+  }
+  $("d-date").oninput = updatePreview; $("d-kind").onchange = updatePreview;
+  $("d-cancel").onclick = ()=>$("dlg").close();
+  $("d-del").onclick = async ()=>{
+    if(!editing) return;
+    if(!delArmed){ delArmed=true; $("d-del").textContent="Tap again to remove"; return; }
+    if(!col){ $("d-err").textContent="Saving isn't available in this view."; return; }
+    try { await col.doc(editing.id).delete(); $("dlg").close(); }
+    catch(e){ $("d-err").textContent = "Couldn't remove it: " + (e && e.message || "try again"); }
+  };
+  $("form").onsubmit = async (ev)=>{
+    ev.preventDefault();
+    const date = $("d-date").value;
+    if(!parseISO(date)){ $("d-err").textContent="Pick a date first."; return; }
+    if(!col){ $("d-err").textContent="Saving isn't available."; return; }
+    const notes = $("d-notes").value.trim();
+    $("d-save").disabled = true;
+    try {
+      if(editing){ await col.doc(editing.id).update({ date, notes }); }
+      else {
+        const programme = $("d-prog").value.trim(), activity = $("d-act").value.trim();
+        if(!programme || !activity){ $("d-err").textContent="Fill in the programme and activity."; $("d-save").disabled=false; return; }
+        const order = items.reduce((m,i)=>Math.max(m,i.order||0),0)+1;
+        await col.doc().set({ programme, activity, kind:$("d-kind").value, date, notes, order });
+      }
+      $("dlg").close();
+    } catch(e){ $("d-err").textContent = "Couldn't save: " + (e && e.message || "try again"); }
+    $("d-save").disabled = false;
+  };
+
+  // ---- data (stored on this device)
+  const KEY = "crew-currency-log-v1";
+  const SEED = [];
+  function loadStore(){
+    try { const raw = localStorage.getItem(KEY); if(raw){ const o = JSON.parse(raw); if(o && Array.isArray(o.items)) return o; } } catch(e){}
+    return { version: 1, items: SEED.map(x=>Object.assign({},x)), lastBackup: null };
+  }
+  let store = loadStore();
+  function persist(){
+    try { localStorage.setItem(KEY, JSON.stringify(store)); $("sync").textContent = "Saved on this phone"; }
+    catch(e){ $("sync").textContent = "Couldn't save on this device. Check you aren't in private browsing."; throw e; }
+    items = store.items.slice(); render(); showBackupAge();
+  }
+  col = { doc(id){ id = id || ("i" + Date.now().toString(36) + Math.random().toString(36).slice(2,6)); return {
+    async set(data){ store.items = store.items.filter(x=>x.id!==id).concat([Object.assign({id}, data)]); persist(); },
+    async update(data){ store.items = store.items.map(x=>x.id===id ? Object.assign({}, x, data) : x); persist(); },
+    async delete(){ store.items = store.items.filter(x=>x.id!==id); persist(); }
+  }; } };
+  persist();
+  try { if(navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch(e){}
+
+  function showBackupAge(){
+    const lb = store.lastBackup ? new Date(store.lastBackup) : null;
+    if(!lb){ $("bk-last").textContent = "No backup saved yet"; return; }
+    const d = Math.floor((Date.now()-lb)/DAY);
+    $("bk-last").textContent = "Last backup " + (d<1 ? "today" : plural(d,"day")+" ago") + (d>60 ? ". Time for a new one." : "");
+  }
+  $("bk-save").onclick = async ()=>{
+    const stamp = toISO(todayUTC());
+    const data = JSON.stringify({ app: "crew-currency-log", version: 1, exported: new Date().toISOString(), items: store.items }, null, 2);
+    const name = "currency-backup-" + stamp + ".json";
+    const file = new File([data], name, { type: "application/json" });
+    try {
+      if(navigator.canShare && navigator.canShare({ files: [file] })){ await navigator.share({ files: [file], title: "Currency backup" }); }
+      else { const a = document.createElement("a"); a.href = URL.createObjectURL(file); a.download = name; document.body.append(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); }, 1000); }
+      store.lastBackup = new Date().toISOString(); persist(); $("bk-msg").textContent = "Backup file created: " + name;
+    } catch(e){ if(e && e.name === "AbortError") $("bk-msg").textContent = "Backup cancelled."; else $("bk-msg").textContent = "Couldn't create the backup: " + (e && e.message || e); }
+  };
+  $("bk-file").onchange = async (ev)=>{
+    const f = ev.target.files && ev.target.files[0]; ev.target.value = "";
+    if(!f) return;
+    try {
+      const o = JSON.parse(await f.text());
+      if(!o || !Array.isArray(o.items) || !o.items.every(x=>x && typeof x.activity==="string" && typeof x.programme==="string" && parseISO(x.date)))
+        throw new Error("this doesn't look like a currency backup file");
+      store.items = o.items.map(x=>({ id: String(x.id || ("i"+Math.random().toString(36).slice(2,9))), programme: x.programme, activity: x.activity, kind: x.kind==="revalidation"?"revalidation":"currency", date: x.date, notes: String(x.notes||""), order: Number(x.order)||0 }));
+      persist(); $("bk-msg").textContent = "Restored " + plural(store.items.length,"activity") + " from " + f.name + ".";
+    } catch(e){ $("bk-msg").textContent = "Couldn't restore: " + (e && e.message || e); }
+  };
+
+  if("serviceWorker" in navigator && location.protocol === "https:"){ navigator.serviceWorker.register("sw.js").catch(()=>{}); }
+})();
+</script>
+
+</body>
+</html>

@@ -1,0 +1,16 @@
+{
+  "name": "Crew Currency Log",
+  "short_name": "Currency",
+  "description": "Personal tracker for lifeboat crew currencies and revalidations.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0e2238",
+  "theme_color": "#0e2238",
+  "lang": "en-GB",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
