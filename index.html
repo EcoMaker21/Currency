@@ -222,13 +222,7 @@ dialog::backdrop { background: rgba(8,18,30,.55); }
       <div class="controls">
         <button class="btn primary" type="button" id="bk-save">Save backup file</button>
         <label class="btn" for="bk-file" style="display:inline-flex;align-items:center">Restore from file</label>
-        <input type="file" id="bk-file" accept="application/json,.json,text/plain" hidden>
-        <button class="btn" type="button" id="bk-paste-btn">Paste backup text</button>
-      </div>
-      <div id="bk-paste" hidden style="display:flex;flex-direction:column;gap:8px">
-        <label for="bk-text" class="count">Paste the backup text below, then tap Restore.</label>
-        <textarea id="bk-text" rows="4" spellcheck="false" autocomplete="off" style="font-family:var(--f-mono);font-size:12px"></textarea>
-        <div class="controls"><button class="btn primary" type="button" id="bk-text-go">Restore</button><button class="btn" type="button" id="bk-text-cancel">Cancel</button></div>
+        <input type="file" id="bk-file" accept="application/json,.json" hidden>
       </div>
       <div class="status-line" id="bk-msg" role="status"></div>
     </div>
@@ -555,27 +549,17 @@ dialog::backdrop { background: rgba(8,18,30,.55); }
     const m = $("bk-msg"); m.replaceChildren(document.createTextNode(text + " "));
     buttons.forEach(([label, cls, fn])=>{ const b=document.createElement("button"); b.type="button"; b.className="btn small "+(cls||""); b.textContent=label; b.style.marginLeft="6px"; b.onclick=fn; m.append(b); });
   }
-  async function restoreFromText(text, label){
+  $("bk-file").onchange = async (ev)=>{
+    const f = ev.target.files && ev.target.files[0]; ev.target.value = "";
+    if(!f) return;
     let incoming;
     try {
-      if(text.length > 2000000) throw new Error("that's too large to be a backup");
-      const t = text.trim(); const start = t.indexOf("{"), end = t.lastIndexOf("}");
-      if(start >= 0 && end > start){
-        const o = JSON.parse(t.slice(start, end+1));
-        if(!o || !Array.isArray(o.items)) throw new Error("this doesn't look like a currency backup");
-        incoming = cleanItems(o.items);
-      } else {
-        // Simple text list, one per line: Programme | Activity | dd/mm/yyyy | due (optional, for revalidations)
-        incoming = cleanItems(t.split(/\r?\n/).map(l=>l.trim()).filter(l=>l.includes("|")).map((l,n)=>{
-          const p = l.split("|").map(x=>x.trim());
-          const m = (p[2]||"").match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})$/);
-          const date = m ? m[3]+"-"+m[2].padStart(2,"0")+"-"+m[1].padStart(2,"0") : "";
-          return { programme: p[0], activity: p[1], date, kind: /due|reval/i.test(p[3]||"") ? "revalidation" : "currency", order: n+1 };
-        }));
-      }
-      if(!incoming.length) throw new Error("the backup has no activities in it");
+      if(f.size > 2000000) throw new Error("the file is too large to be a backup");
+      const o = JSON.parse(await f.text());
+      if(!o || !Array.isArray(o.items)) throw new Error("this doesn't look like a currency backup file");
+      incoming = cleanItems(o.items);
+      if(!incoming.length) throw new Error("the file has no activities in it");
     } catch(e){ $("bk-msg").textContent = "Couldn't restore: " + (e && e.message || e); return; }
-    const f = { name: label };
     const doRestore = ()=>{
       try {
         try { localStorage.setItem(PREV, JSON.stringify(store)); } catch(_){}
@@ -585,19 +569,9 @@ dialog::backdrop { background: rgba(8,18,30,.55); }
         bkActions("Restored " + plural(incoming.length,"activity") + " from " + f.name + ".", before.length ? [["Undo", "", undoRestore]] : []);
       } catch(e){ $("bk-msg").textContent = "Couldn't restore: " + (e && e.message || e); }
     };
-    $("bk-paste").hidden = true; $("bk-text").value = "";
     if(!store.items.length) doRestore();
     else bkActions("This will replace your " + plural(store.items.length,"activity") + " with " + plural(incoming.length,"activity") + " from " + f.name + ".", [["Replace", "primary", doRestore], ["Cancel", "", ()=>{ $("bk-msg").textContent = "Restore cancelled."; }]]);
   };
-  $("bk-file").onchange = async (ev)=>{
-    const f = ev.target.files && ev.target.files[0]; ev.target.value = "";
-    if(!f) return;
-    if(f.size > 2000000){ $("bk-msg").textContent = "Couldn't restore: the file is too large to be a backup"; return; }
-    restoreFromText(await f.text(), f.name);
-  };
-  $("bk-paste-btn").onclick = ()=>{ $("bk-paste").hidden = false; $("bk-text").focus(); };
-  $("bk-text-cancel").onclick = ()=>{ $("bk-paste").hidden = true; $("bk-text").value = ""; };
-  $("bk-text-go").onclick = ()=>{ const t = $("bk-text").value; if(!t.trim()){ $("bk-msg").textContent = "Paste the backup text first."; return; } restoreFromText(t, "pasted text"); };
   function undoRestore(){
     try {
       const o = JSON.parse(localStorage.getItem(PREV) || "null");
