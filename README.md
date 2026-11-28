@@ -17,3 +17,7 @@ Open the app: https://ecomaker21.github.io/currency/
 ## Updating
 
 Change `index.html`, then bump `VERSION` at the top of `sw.js` so installed copies pick up the new version. Saved data is not affected.
+
+## Fonts
+
+Archivo, Inter and IBM Plex Mono are included in `fonts/` under the SIL Open Font License 1.1, so the app needs no outside connection.

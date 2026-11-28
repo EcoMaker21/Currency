@@ -12,9 +12,10 @@
 <link rel="icon" href="icon-192.png" type="image/png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <title>Crew Currency Log</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@500&display=swap">
 <style>
+@font-face{font-family:"Archivo";font-style:normal;font-weight:500 800;font-display:swap;src:url(fonts/archivo.woff2) format("woff2")}
+@font-face{font-family:"Inter";font-style:normal;font-weight:400 600;font-display:swap;src:url(fonts/inter.woff2) format("woff2")}
+@font-face{font-family:"IBM Plex Mono";font-style:normal;font-weight:500;font-display:swap;src:url(fonts/ibm-plex-mono-500.woff2) format("woff2")}
 html{-webkit-text-size-adjust:100%}
 :root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 body{margin:0}
@@ -118,6 +119,8 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 
 .explain { font-size: 13px; color: var(--muted); background: var(--surface); border: 1px dashed var(--line); border-radius: 10px; padding: 14px 16px; max-width: 70ch; }
 .explain strong { color: var(--ink); }
+.banner { background: var(--warn-soft); color: var(--ink); border: 1px solid var(--warn); border-radius: 10px; padding: 12px 14px; font-size: 14px; display: flex; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.banner.bad { background: var(--bad-soft); border-color: var(--bad); }
 .status-line { font-size: 13px; color: var(--muted); min-height: 1.2em; }
 
 dialog { border: 0; border-radius: 14px; padding: 0; width: min(440px, calc(100vw - 32px)); background: var(--surface); color: var(--ink); box-shadow: 0 20px 60px rgba(0,0,0,.35); }
@@ -170,6 +173,8 @@ dialog::backdrop { background: rgba(8,18,30,.55); }
     <span class="dot" style="background:var(--bad)"></span> 18 months and over
     <span id="sync" class="status-line"></span>
   </div>
+
+  <div class="banner" id="banner" role="status" hidden></div>
 
   <div class="tiles" aria-label="Summary">
     <div class="tile"><div class="lab">Tracked</div><div class="num" id="t-total">0</div><div class="sub">currencies and revalidations</div></div>
@@ -241,7 +246,7 @@ dialog::backdrop { background: rgba(8,18,30,.55); }
       <label>Type
         <select id="d-kind"><option value="currency">Currency (18 month rolling)</option><option value="revalidation">Revalidation (fixed due date)</option></select></label>
     </div>
-    <label><span id="d-datelab">Last completed</span> <input type="date" id="d-date" required>
+    <label><span id="d-datelab">Last completed</span> <input type="date" id="d-date" required min="2000-01-01" max="2100-12-31">
       <span class="hint" id="d-datehint">Amber and expiry dates are worked out from this date.</span></label>
     <div class="preview"><div><div class="lab">Goes amber</div><div class="date strong" id="p-amber">–</div></div><div><div class="lab">Expires</div><div class="date strong" id="p-exp">–</div></div></div>
     <label>Notes <span class="hint">Optional, e.g. awaiting correction on the official record</span><textarea id="d-notes" rows="2"></textarea></label>
@@ -264,8 +269,12 @@ dialog::backdrop { background: rgba(8,18,30,.55); }
   function addMonths(d,n){ const y=d.getUTCFullYear(), m=d.getUTCMonth()+n, day=d.getUTCDate(); const last=new Date(Date.UTC(y,m+1,0)).getUTCDate(); return new Date(Date.UTC(y,m,Math.min(day,last))); }
   function fmt(d){ return d ? d.getUTCDate()+" "+MONTHS[d.getUTCMonth()]+" "+d.getUTCFullYear() : "–"; }
   function todayUTC(){ const n=new Date(); return new Date(Date.UTC(n.getFullYear(),n.getMonth(),n.getDate())); }
-  const TODAY = todayUTC();
+  let TODAY = todayUTC();
   $("today").textContent = "As of " + fmt(TODAY);
+  function refreshToday(){ const t = todayUTC(); if(+t !== +TODAY){ TODAY = t; $("today").textContent = "As of " + fmt(TODAY); render(); showBackupAge(); } }
+  document.addEventListener("visibilitychange", ()=>{ if(!document.hidden) refreshToday(); });
+  window.addEventListener("focus", refreshToday);
+  setInterval(refreshToday, 60000);
 
   function compute(it){
     const d = parseISO(it.date);
@@ -448,6 +457,8 @@ dialog::backdrop { background: rgba(8,18,30,.55); }
     ev.preventDefault();
     const date = $("d-date").value;
     if(!parseISO(date)){ $("d-err").textContent="Pick a date first."; return; }
+    if(kindNow()==="currency" && parseISO(date) > TODAY){ $("d-err").textContent="That sign off date is in the future. Check the date and try again."; return; }
+    if(parseISO(date).getUTCFullYear() < 2000 || parseISO(date).getUTCFullYear() > 2100){ $("d-err").textContent="That year doesn't look right. Check the date."; return; }
     if(!col){ $("d-err").textContent="Saving isn't available."; return; }
     const notes = $("d-notes").value.trim();
     $("d-save").disabled = true;
@@ -466,30 +477,62 @@ dialog::backdrop { background: rgba(8,18,30,.55); }
 
   // ---- data (stored on this device)
   const KEY = "crew-currency-log-v1";
-  const SEED = [];
+  const PREV = KEY + "-before-restore";
+  let storageOK = true, loadProblem = "";
+  function cleanItems(arr){
+    return arr.filter(x=>x && typeof x.activity==="string" && typeof x.programme==="string" && parseISO(x.date))
+      .map(x=>({ id: String(x.id || ("i"+Math.random().toString(36).slice(2,9))), programme: x.programme, activity: x.activity, kind: x.kind==="revalidation"?"revalidation":"currency", date: x.date, notes: String(x.notes||""), order: Number(x.order)||0 }));
+  }
   function loadStore(){
-    try { const raw = localStorage.getItem(KEY); if(raw){ const o = JSON.parse(raw); if(o && Array.isArray(o.items)) return o; } } catch(e){}
-    return { version: 1, items: SEED.map(x=>Object.assign({},x)), lastBackup: null };
+    const fresh = { version: 1, items: [], lastBackup: null };
+    let raw = null;
+    try { raw = localStorage.getItem(KEY); localStorage.setItem(KEY + "-test", "1"); localStorage.removeItem(KEY + "-test"); }
+    catch(e){ storageOK = false; return fresh; }
+    if(!raw) return fresh;
+    try {
+      const o = JSON.parse(raw);
+      if(!o || !Array.isArray(o.items)) throw new Error("bad shape");
+      return { version: 1, items: cleanItems(o.items), lastBackup: o.lastBackup || null };
+    } catch(e){
+      // Keep the damaged copy so nothing is lost, and start fresh without overwriting it.
+      try { localStorage.setItem(KEY + "-damaged-" + Date.now(), raw); } catch(_){}
+      loadProblem = "Your saved data couldn't be read, so a copy has been kept aside. Restore your latest backup file below.";
+      return fresh;
+    }
   }
   let store = loadStore();
   function persist(){
     try { localStorage.setItem(KEY, JSON.stringify(store)); $("sync").textContent = "Saved on this phone"; }
-    catch(e){ $("sync").textContent = "Couldn't save on this device. Check you aren't in private browsing."; throw e; }
+    catch(e){
+      $("sync").textContent = "";
+      throw new Error(storageOK ? "your phone refused to save (it may be out of storage)" : "this browser isn't allowing saving (private browsing?)");
+    }
     items = store.items.slice(); render(); showBackupAge();
   }
   col = { doc(id){ id = id || ("i" + Date.now().toString(36) + Math.random().toString(36).slice(2,6)); return {
-    async set(data){ store.items = store.items.filter(x=>x.id!==id).concat([Object.assign({id}, data)]); persist(); },
-    async update(data){ store.items = store.items.map(x=>x.id===id ? Object.assign({}, x, data) : x); persist(); },
-    async delete(){ store.items = store.items.filter(x=>x.id!==id); persist(); }
+    async set(data){ const before = store.items; store.items = store.items.filter(x=>x.id!==id).concat([Object.assign({id}, data)]); try { persist(); } catch(e){ store.items = before; throw e; } },
+    async update(data){ const before = store.items; store.items = store.items.map(x=>x.id===id ? Object.assign({}, x, data) : x); try { persist(); } catch(e){ store.items = before; throw e; } },
+    async delete(){ const before = store.items; store.items = store.items.filter(x=>x.id!==id); try { persist(); } catch(e){ store.items = before; throw e; } }
   }; } };
-  persist();
+  items = store.items.slice(); render();
   try { if(navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch(e){}
 
+  function showBanner(text, cls, btnText, onBtn){
+    const b = $("banner");
+    if(!text){ b.hidden = true; return; }
+    b.className = "banner" + (cls ? " " + cls : ""); b.replaceChildren(); const t = document.createElement("span"); t.textContent = text; b.append(t);
+    if(btnText){ const btn = document.createElement("button"); btn.type="button"; btn.className="btn small"; btn.textContent=btnText; btn.onclick=onBtn; b.append(btn); }
+    b.hidden = false;
+  }
   function showBackupAge(){
     const lb = store.lastBackup ? new Date(store.lastBackup) : null;
-    if(!lb){ $("bk-last").textContent = "No backup saved yet"; return; }
+    const goBackup = ()=>$("bk-h").scrollIntoView({behavior:"smooth"});
+    if(!storageOK){ showBanner("This browser isn't letting the app save anything, so changes will be lost. On iPhone, open it from the home screen icon and turn off Private Browsing.", "bad"); }
+    else if(loadProblem){ showBanner(loadProblem, "bad", "Go to backup", goBackup); }
+    if(!lb){ $("bk-last").textContent = "No backup saved yet"; if(storageOK && !loadProblem) showBanner(items.length ? "You haven't saved a backup yet. If your phone is lost or reset, your dates go with it." : "", "", "Back up now", goBackup); return; }
     const d = Math.floor((Date.now()-lb)/DAY);
-    $("bk-last").textContent = "Last backup " + (d<1 ? "today" : plural(d,"day")+" ago") + (d>60 ? ". Time for a new one." : "");
+    $("bk-last").textContent = "Last backup " + (d<1 ? "today" : plural(d,"day")+" ago");
+    if(storageOK && !loadProblem) showBanner(d>30 ? "Your last backup was " + plural(d,"day") + " ago. Save a fresh one so recent sign offs are safe." : "", "", "Back up now", goBackup);
   }
   $("bk-save").onclick = async ()=>{
     const stamp = toISO(todayUTC());
@@ -502,19 +545,44 @@ dialog::backdrop { background: rgba(8,18,30,.55); }
       store.lastBackup = new Date().toISOString(); persist(); $("bk-msg").textContent = "Backup file created: " + name;
     } catch(e){ if(e && e.name === "AbortError") $("bk-msg").textContent = "Backup cancelled."; else $("bk-msg").textContent = "Couldn't create the backup: " + (e && e.message || e); }
   };
+  function bkActions(text, buttons){
+    const m = $("bk-msg"); m.replaceChildren(document.createTextNode(text + " "));
+    buttons.forEach(([label, cls, fn])=>{ const b=document.createElement("button"); b.type="button"; b.className="btn small "+(cls||""); b.textContent=label; b.style.marginLeft="6px"; b.onclick=fn; m.append(b); });
+  }
   $("bk-file").onchange = async (ev)=>{
     const f = ev.target.files && ev.target.files[0]; ev.target.value = "";
     if(!f) return;
+    let incoming;
     try {
+      if(f.size > 2000000) throw new Error("the file is too large to be a backup");
       const o = JSON.parse(await f.text());
-      if(!o || !Array.isArray(o.items) || !o.items.every(x=>x && typeof x.activity==="string" && typeof x.programme==="string" && parseISO(x.date)))
-        throw new Error("this doesn't look like a currency backup file");
-      store.items = o.items.map(x=>({ id: String(x.id || ("i"+Math.random().toString(36).slice(2,9))), programme: x.programme, activity: x.activity, kind: x.kind==="revalidation"?"revalidation":"currency", date: x.date, notes: String(x.notes||""), order: Number(x.order)||0 }));
-      persist(); $("bk-msg").textContent = "Restored " + plural(store.items.length,"activity") + " from " + f.name + ".";
-    } catch(e){ $("bk-msg").textContent = "Couldn't restore: " + (e && e.message || e); }
+      if(!o || !Array.isArray(o.items)) throw new Error("this doesn't look like a currency backup file");
+      incoming = cleanItems(o.items);
+      if(!incoming.length) throw new Error("the file has no activities in it");
+    } catch(e){ $("bk-msg").textContent = "Couldn't restore: " + (e && e.message || e); return; }
+    const doRestore = ()=>{
+      try {
+        try { localStorage.setItem(PREV, JSON.stringify(store)); } catch(_){}
+        const before = store.items; store.items = incoming;
+        try { persist(); } catch(e){ store.items = before; throw e; }
+        loadProblem = ""; showBackupAge();
+        bkActions("Restored " + plural(incoming.length,"activity") + " from " + f.name + ".", before.length ? [["Undo", "", undoRestore]] : []);
+      } catch(e){ $("bk-msg").textContent = "Couldn't restore: " + (e && e.message || e); }
+    };
+    if(!store.items.length) doRestore();
+    else bkActions("This will replace your " + plural(store.items.length,"activity") + " with " + plural(incoming.length,"activity") + " from " + f.name + ".", [["Replace", "primary", doRestore], ["Cancel", "", ()=>{ $("bk-msg").textContent = "Restore cancelled."; }]]);
   };
+  function undoRestore(){
+    try {
+      const o = JSON.parse(localStorage.getItem(PREV) || "null");
+      if(!o || !Array.isArray(o.items)) throw new Error("nothing to undo");
+      store.items = cleanItems(o.items); persist(); localStorage.removeItem(PREV);
+      $("bk-msg").textContent = "Restore undone. Your previous " + plural(store.items.length,"activity") + " are back.";
+    } catch(e){ $("bk-msg").textContent = "Couldn't undo: " + (e && e.message || e); }
+  }
 
-  if("serviceWorker" in navigator && location.protocol === "https:"){ navigator.serviceWorker.register("sw.js").catch(()=>{}); }
+  showBackupAge();
+  if("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")){ navigator.serviceWorker.register("sw.js").catch(()=>{}); }
 })();
 </script>
 
