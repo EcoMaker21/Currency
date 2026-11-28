@@ -2,7 +2,7 @@
 
 Simple offline tracker for training sign offs and renewal dates.
 
-Open the app: https://ecomaker21.github.io/currency/
+Open the app: https://ecomaker21.github.io/Currency/
 
 - Each activity goes **amber 15 months** after its last sign off and **expires at 18 months**.
 - Items with a fixed renewal date go amber 3 months before it is due.
