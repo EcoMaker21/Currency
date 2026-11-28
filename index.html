@@ -222,7 +222,7 @@ dialog::backdrop { background: rgba(8,18,30,.55); }
       <div class="controls">
         <button class="btn primary" type="button" id="bk-save">Save backup file</button>
         <label class="btn" for="bk-file" style="display:inline-flex;align-items:center">Restore from file</label>
-        <input type="file" id="bk-file" accept="application/json,.json" hidden>
+        <input type="file" id="bk-file" accept=".csv,text/csv,text/comma-separated-values,application/vnd.ms-excel,.json,application/json" hidden>
       </div>
       <div class="status-line" id="bk-msg" role="status"></div>
     </div>
@@ -264,7 +264,7 @@ dialog::backdrop { background: rgba(8,18,30,.55); }
   const MONTHS = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
   const DAY = 86400000;
 
-  function parseISO(s){ if(!s || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return null; const [y,m,d]=s.split("-").map(Number); return new Date(Date.UTC(y,m-1,d)); }
+  function parseISO(s){ if(!s || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return null; const [y,m,d]=s.split("-").map(Number); const dt=new Date(Date.UTC(y,m-1,d)); return (dt.getUTCMonth()===m-1 && dt.getUTCDate()===d) ? dt : null; }
   function toISO(d){ return d.toISOString().slice(0,10); }
   function addMonths(d,n){ const y=d.getUTCFullYear(), m=d.getUTCMonth()+n, day=d.getUTCDate(); const last=new Date(Date.UTC(y,m+1,0)).getUTCDate(); return new Date(Date.UTC(y,m,Math.min(day,last))); }
   function fmt(d){ return d ? d.getUTCDate()+" "+MONTHS[d.getUTCMonth()]+" "+d.getUTCFullYear() : "–"; }
@@ -534,11 +534,61 @@ dialog::backdrop { background: rgba(8,18,30,.55); }
     $("bk-last").textContent = "Last backup " + (d<1 ? "today" : plural(d,"day")+" ago");
     if(storageOK && !loadProblem) showBanner(d>30 ? "Your last backup was " + plural(d,"day") + " ago. Save a fresh one so recent sign offs are safe." : "", "", "Back up now", goBackup);
   }
+  // ---- CSV backup format (opens in Excel or Google Sheets)
+  const CSV_HEAD = ["Programme","Activity","Type","Date (last done or due)","Goes amber","Expires","Status","Notes"];
+  const ukDate = iso => { const d = parseISO(iso); return d ? String(d.getUTCDate()).padStart(2,"0")+"/"+String(d.getUTCMonth()+1).padStart(2,"0")+"/"+d.getUTCFullYear() : ""; };
+  function csvCell(v){ v = String(v == null ? "" : v); if(/^[=+\-@\t\r]/.test(v)) v = "'" + v; return /[",\r\n]/.test(v) ? '"' + v.replace(/"/g,'""') + '"' : v; }
+  function toCSV(list){
+    const rows = list.slice().sort((a,b)=>(a.order||0)-(b.order||0)).map(it=>{
+      const c = compute(it);
+      return [it.programme, it.activity, it.kind==="revalidation" ? "Revalidation" : "Currency", ukDate(it.date),
+        c.amber ? ukDate(toISO(c.amber)) : "", c.expiry ? ukDate(toISO(c.expiry)) : "", c.status==="ok"?"Green":c.status==="warn"?"Amber":"Expired", it.notes||""];
+    });
+    return "﻿" + [CSV_HEAD].concat(rows).map(r=>r.map(csvCell).join(",")).join("\r\n") + "\r\n";
+  }
+  function parseCSV(text){
+    const rows = []; let row = [], cell = "", q = false;
+    for(let i=0;i<text.length;i++){
+      const ch = text[i];
+      if(q){ if(ch === '"'){ if(text[i+1] === '"'){ cell += '"'; i++; } else q = false; } else cell += ch; }
+      else if(ch === '"') q = true;
+      else if(ch === "," || ch === ";"){ row.push(cell); cell = ""; }
+      else if(ch === "\n" || ch === "\r"){ if(ch === "\r" && text[i+1] === "\n") i++; row.push(cell); rows.push(row); row = []; cell = ""; }
+      else cell += ch;
+    }
+    if(cell !== "" || row.length){ row.push(cell); rows.push(row); }
+    return rows.filter(r=>r.some(c=>c.trim() !== ""));
+  }
+  function csvDate(v){
+    v = String(v||"").trim();
+    let m = v.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/); if(m) return m[1]+"-"+m[2].padStart(2,"0")+"-"+m[3].padStart(2,"0");
+    m = v.match(/^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{2}|\d{4})$/); if(!m) return "";
+    const y = m[3].length === 2 ? "20" + m[3] : m[3];
+    return y+"-"+m[2].padStart(2,"0")+"-"+m[1].padStart(2,"0");
+  }
+  function fromCSV(text){
+    const rows = parseCSV(text);
+    if(rows.length < 2) throw new Error("the file has no activities in it");
+    const head = rows[0].map(h=>h.trim().toLowerCase());
+    const col = name => head.findIndex(h=>h.startsWith(name));
+    const ip = col("programme"), ia = col("activity"), it = col("type"), id = col("date"), inn = col("notes");
+    if(ip < 0 || ia < 0 || id < 0) throw new Error("the CSV needs Programme, Activity and Date columns");
+    const strip = v => String(v||"").replace(/^'(?=[=+\-@])/, "").trim();
+    const out = [], bad = [];
+    rows.slice(1).forEach((r,n)=>{
+      const date = csvDate(r[id]);
+      if(!strip(r[ip]) || !strip(r[ia]) || !parseISO(date)){ bad.push(n+2); return; }
+      out.push({ programme: strip(r[ip]), activity: strip(r[ia]), kind: /reval|due/i.test(r[it]||"") ? "revalidation" : "currency", date, notes: inn >= 0 ? strip(r[inn]) : "", order: out.length+1 });
+    });
+    if(bad.length) throw new Error("row" + (bad.length>1?"s ":" ") + bad.slice(0,5).join(", ") + (bad.length>5?"…":"") + " couldn't be read. Check the dates are written like 06/09/2026");
+    return cleanItems(out);
+  }
+
   $("bk-save").onclick = async ()=>{
     const stamp = toISO(todayUTC());
-    const data = JSON.stringify({ app: "crew-currency-log", version: 1, exported: new Date().toISOString(), items: store.items }, null, 2);
-    const name = "currency-backup-" + stamp + ".json";
-    const file = new File([data], name, { type: "application/json" });
+    const data = toCSV(store.items);
+    const name = "currency-backup-" + stamp + ".csv";
+    const file = new File([data], name, { type: "text/csv" });
     try {
       if(navigator.canShare && navigator.canShare({ files: [file] })){ await navigator.share({ files: [file], title: "Currency backup" }); }
       else { const a = document.createElement("a"); a.href = URL.createObjectURL(file); a.download = name; document.body.append(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); }, 1000); }
@@ -555,9 +605,14 @@ dialog::backdrop { background: rgba(8,18,30,.55); }
     let incoming;
     try {
       if(f.size > 2000000) throw new Error("the file is too large to be a backup");
-      const o = JSON.parse(await f.text());
-      if(!o || !Array.isArray(o.items)) throw new Error("this doesn't look like a currency backup file");
-      incoming = cleanItems(o.items);
+      const text = (await f.text()).replace(/^\uFEFF/, "");
+      if(/^\s*\{/.test(text)){
+        const o = JSON.parse(text);
+        if(!o || !Array.isArray(o.items)) throw new Error("this doesn't look like a currency backup file");
+        incoming = cleanItems(o.items);
+      } else {
+        incoming = fromCSV(text);
+      }
       if(!incoming.length) throw new Error("the file has no activities in it");
     } catch(e){ $("bk-msg").textContent = "Couldn't restore: " + (e && e.message || e); return; }
     const doRestore = ()=>{

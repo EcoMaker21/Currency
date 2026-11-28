@@ -6,7 +6,7 @@ Open the app: https://ecomaker21.github.io/Currency/
 
 - Each activity goes **amber 15 months** after its last sign off and **expires at 18 months**.
 - Items with a fixed renewal date go amber 3 months before it is due.
-- Everything is stored on your own device. Nothing is uploaded. Use **Save backup file** now and then and keep the file somewhere safe.
+- Everything is stored on your own device. Nothing is uploaded. Use **Save backup file** now and then (a CSV file that opens in Excel or Google Sheets) and keep the file somewhere safe.
 
 ## Install on your phone
 
