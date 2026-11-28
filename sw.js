@@ -1,5 +1,5 @@
 // Offline support. Bump VERSION whenever any file changes so installed copies refresh their cache.
-const VERSION = "ccl-v3";
+const VERSION = "ccl-v4";
 const FILES = ["./", "index.html", "manifest.webmanifest", "icon-192.png", "icon-512.png", "apple-touch-icon.png",
   "fonts/archivo.woff2", "fonts/inter.woff2", "fonts/ibm-plex-mono-500.woff2"];
 

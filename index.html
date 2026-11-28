@@ -560,10 +560,19 @@ dialog::backdrop { background: rgba(8,18,30,.55); }
     try {
       if(text.length > 2000000) throw new Error("that's too large to be a backup");
       const t = text.trim(); const start = t.indexOf("{"), end = t.lastIndexOf("}");
-      if(start < 0 || end < start) throw new Error("this doesn't look like a currency backup");
-      const o = JSON.parse(t.slice(start, end+1));
-      if(!o || !Array.isArray(o.items)) throw new Error("this doesn't look like a currency backup");
-      incoming = cleanItems(o.items);
+      if(start >= 0 && end > start){
+        const o = JSON.parse(t.slice(start, end+1));
+        if(!o || !Array.isArray(o.items)) throw new Error("this doesn't look like a currency backup");
+        incoming = cleanItems(o.items);
+      } else {
+        // Simple text list, one per line: Programme | Activity | dd/mm/yyyy | due (optional, for revalidations)
+        incoming = cleanItems(t.split(/\r?\n/).map(l=>l.trim()).filter(l=>l.includes("|")).map((l,n)=>{
+          const p = l.split("|").map(x=>x.trim());
+          const m = (p[2]||"").match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})$/);
+          const date = m ? m[3]+"-"+m[2].padStart(2,"0")+"-"+m[1].padStart(2,"0") : "";
+          return { programme: p[0], activity: p[1], date, kind: /due|reval/i.test(p[3]||"") ? "revalidation" : "currency", order: n+1 };
+        }));
+      }
       if(!incoming.length) throw new Error("the backup has no activities in it");
     } catch(e){ $("bk-msg").textContent = "Couldn't restore: " + (e && e.message || e); return; }
     const f = { name: label };
